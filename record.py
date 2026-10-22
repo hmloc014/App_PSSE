@@ -406,18 +406,18 @@ def prompt_automation_path(parent, default_directory, default_name=u'auto1.py'):
         if not os.path.exists(output_path):
             return output_path, False
 
-        confirm = wx.SingleChoiceDialog(
+        confirm = wx.MessageDialog(
             parent,
-            u"The file already exists:\n%s\n\nContinue writing or overwrite it?" % output_path,
+            u"The file already exists:\n%s\n\nAppend to it or overwrite it?" % output_path,
             u"Existing recording file",
-            [u"Continue writing", u"Overwrite"],
+            wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION,
         )
+        confirm.SetYesNoCancelLabels(u"Append", u"Overwrite", u"Cancel")
         result = confirm.ShowModal()
-        choice = confirm.GetSelection()
         confirm.Destroy()
-        if result != wx.ID_OK:
+        if result not in (wx.ID_YES, wx.ID_NO):
             return None
-        return output_path, choice == 0
+        return output_path, result == wx.ID_YES
 
 
 def _replace_recording(source, destination):
