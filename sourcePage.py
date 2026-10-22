@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*- 
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import time
 import glob, os, sys
 import pssepath
@@ -383,6 +384,7 @@ class CustomGridSource(FrameController):
                     f.close()
 
     # Cập nhật thông tin bảng source
+    @defer_row_refresh
     def onUpdateGridSource(self,event):
         if self.parent.flagUpdate == 0:
             self.parent.Mark_Pending_Refresh('source')

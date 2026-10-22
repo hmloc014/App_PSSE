@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import time
 import glob, os, sys
 import pssepath
@@ -238,6 +239,7 @@ class CustomGridSearch(FrameController):
 
     # Cập nhật bảng bus
     @profiled('refresh.bus')
+    @defer_row_refresh
     def onUpdateBus(self,event,indexfile,path):
         if self._refreshing_bus_grid:
             return

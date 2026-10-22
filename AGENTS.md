@@ -1,3 +1,7 @@
+## Clarification
+
+If anything remains unclear, ask the user to clarify or verify before proceeding with the affected work. Do not guess.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

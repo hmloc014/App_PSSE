@@ -45,8 +45,9 @@ from redirectOuput import silence
 import contextlib
 from Calculation import Calculation
 from ui_performance import (batched_grid_update, clear_grid, debounced_search,
-                            profiled)
+                            profiled, _DeferredEvent)
 from psse_runtime import safe_psseinit
+from row_edits import RowEdits
 # import multiprocessing as mt
 # wiki.ozanh.com/doku.php?id=python:misc:wxpython_postevent_threading
 # from dialogEx import Mywin
@@ -146,12 +147,34 @@ class CustomMyframe1(MyFrame1):
         self.grid3windLink = CustomGrid3Wind(self)
         self.copyPaste = CopyPaste(self)
         self.flagOnClose = 0
+        self.row_edits = RowEdits(self, self.Finish_Row_Edits)
+        for grid, suffix, link, key, identity in (
+                (self.gridArea, 'area', self.gridAreaLink, 'uk', (0,)),
+                (self.gridZone, 'zone', self.gridZoneLink, 'uk', (0,)),
+                (self.gridSearch, 'search', self.gridSearchLink,
+                 'ukNumSearch', (0,)),
+                (self.gridBusInfo, 'bus', self.gridBusInfoLink,
+                 'ukNumBus', (0, 2, 4)),
+                (self.m_grid6, 'source', self.gridSourceLink,
+                 'ukNumSource', (0, 6)),
+                (self.gridLoad, 'load', self.gridLoadLink,
+                 'ukNumLoad', (0, 6)),
+                (self.gridShunt, 'shunt', self.gridShuntLink,
+                 'ukNumShunt', (0, 7)),
+                (self.grid2wind, '2wind', self.grid2windLink,
+                 'ukNum2Wind', (0, 2, 4)),
+                (self.grid3wind, '3wind', self.grid3windLink,
+                 'ukNum3Wind', (0, 2, 4, 7)),
+                (self.gridDyn, 'dyn', self.gridDynLink, 'uk', (0, 1, 2))):
+            self.row_edits.register(grid, suffix, link, key, identity)
+        self.row_edits.install()
         
     def Close_PSSE( self, event ):
         wx.MessageBox("Close Window!")
 
     # Tắt tool, xóa các file trung gian tại ổ D
     def onClose( self, event ):
+        self.row_edits.discard_active_cell()
         if self.commandRecorder.is_recording:
             try:
                 self.commandRecorder.stop()
@@ -2455,6 +2478,29 @@ class CustomMyframe1(MyFrame1):
             paths = PATHFILE if self.flagSynch == 1 else [PATH]
             for path in paths:
                 self.pendingRefreshTargets.setdefault(path, set()).add(target)
+
+    # Solve each affected case once, leaving the active case loaded last.
+    def Finish_Row_Edits(self):
+        if PATH == '':
+            wx.MessageBox("Please open an existing case first!")
+            return False
+        paths = ([path for path in PATHFILE if path != PATH] + [PATH]
+                 if self.flagSynch == 1 else [PATH])
+        self.Calculation_Link.Path = PATH
+        self.Calculation_Link.PathFile = self.PathFile
+        event = _DeferredEvent()
+        for path in paths:
+            if not self.Calculation_Link.Power_Flow_Once_Cal_Fcn(event, path):
+                return False
+            self.UpdatedData(event, PATHFILE.index(path), path, False)
+        self.onUpdateFcn(event)
+        previous_on_update = self.onUpdate
+        self.onUpdate = 1
+        try:
+            self.busNumberEnter_Fcn(event)
+        finally:
+            self.onUpdate = previous_on_update
+        return True
 
     # Run one power-flow sequence, then refresh changed grids in deferred mode.
     def Power_Flow_Refresh_Fcn(self, event):

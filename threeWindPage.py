@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import time
 import glob, os, sys
 import pssepath
@@ -512,6 +513,7 @@ class CustomGrid3Wind(FrameController):
             f.close()
 
     # Cập nhật trang MBA 3 CD
+    @defer_row_refresh
     @profiled('refresh.transformer_3wind')
     @batched_grid_update('myGrid3Wind', 'parent.gridFile')
     def Update3WindPage(self,event,flagChange):

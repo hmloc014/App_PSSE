@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*- 
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import time
 import glob, os, sys
 import pssepath
@@ -273,6 +274,7 @@ class CustomGridShunt(FrameController):
             f.close()
 
     # cập nhật trang shunt
+    @defer_row_refresh
     @profiled('refresh.shunt')
     @batched_grid_update('myGridShunt', 'parent.gridFile',
                          'parent.gridSearch', 'parent.gridShunt',

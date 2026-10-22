@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*- 
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import glob, os, sys
 import pssepath
 import wx
@@ -245,6 +246,7 @@ class CustomGridArea(FrameController):
             self.UpdateGridAreaFcn(event,self.indexFile,self.Path)
 
     # Cập nhật bảng area
+    @defer_row_refresh
     def UpdateGridAreaFcn(self,event,indexFile,path):
         self.indexFile = indexFile
         self.Path = path

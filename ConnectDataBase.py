@@ -2,6 +2,7 @@
 import pyodbc
 import time
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import glob, os, sys
 import pssepath
 import wx
@@ -2404,6 +2405,7 @@ class ConnectDatabase(FrameController):
             event.Skip()
 
     # cập nhật thông tin bảng đường dây, MBA
+    @defer_row_refresh
     @profiled('refresh.connected_elements')
     @batched_grid_update('myGridBusInfo', 'myGridFile')
     def UpdatedBranchData(self,event):

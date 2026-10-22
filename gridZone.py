@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import glob, os, sys
 import pssepath
 import wx
@@ -249,6 +250,7 @@ class CustomGridZone(FrameController):
             self.UpdateGridZoneFcn(event,self.indexFile,self.Path)
 
     # cập nhật bảng zone
+    @defer_row_refresh
     def UpdateGridZoneFcn(self,event,indexFile,path):
         self.indexFile = indexFile
         self.Path = path

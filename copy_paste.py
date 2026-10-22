@@ -179,6 +179,9 @@ class CopyPaste(FrameController):
         self.out_data = '\n'.join(out_values)
 
     def paste(self, mode,gridName,event):
+        edits = getattr(self.parent, 'row_edits', None)
+        row_editing = (edits is not None and edits.enabled() and
+                       self.myGrid in edits.grids)
         self.parent.flagPaste = 1
         '''Handles paste and undo operations.
         '''
@@ -211,6 +214,15 @@ class CopyPaste(FrameController):
                         x + colstart < self.myGrid.NumberCols:
                     text4undo += str(self.myGrid.GetCellValue(rowstart + y,
                                                        colstart + x)) + '\t'
+                    if row_editing:
+                        if not edits.write_cell(self.myGrid, rowstart + y,
+                                                colstart + x, c):
+                            self.parent.flagPaste = 0
+                            return
+                        if (y == len(self.out_data.splitlines()) - 1 and
+                                x == len(r.split('\t')) - 1):
+                            self.parent.flagPaste = 0
+                        continue
                     self.myGrid.SetGridCursor(rowstart + y,colstart + x)
                     self.myGrid.SetCellValue(rowstart + y, colstart + x, c)
                     # ô cuối cùng trong vùng paste sẽ thực hiện cập nhật, các ô trung gian bỏ qua
@@ -253,6 +265,10 @@ class CopyPaste(FrameController):
         for undoing (Ctrl+z)
         '''
 
+        edits = getattr(self.parent, 'row_edits', None)
+        row_editing = (edits is not None and edits.enabled() and
+                       self.myGrid in edits.grids)
+
         # Get number of delete rows and cols
         if self.myGrid.GetSelectionBlockTopLeft() == []:
             rowstart = self.myGrid.GetGridCursorRow()
@@ -274,6 +290,11 @@ class CopyPaste(FrameController):
             for c in range(cols):
                 text4undo += \
                     str(self.myGrid.GetCellValue(rowstart + r, colstart + c)) + '\t'
+                if row_editing:
+                    if not edits.write_cell(self.myGrid, rowstart + r,
+                                            colstart + c, ''):
+                        return
+                    continue
                 self.myGrid.SetCellValue(rowstart + r, colstart + c, '')
                 self.myGrid.SetGridCursor(rowstart + y,colstart + x)
                 if gridName == 'Search':

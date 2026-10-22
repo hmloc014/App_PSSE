@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import time
 import glob, os, sys
 import pssepath
@@ -357,6 +358,7 @@ class CustomGrid2Wind(FrameController):
             f.close()
 
     # cập nhật bảng MBA 2 CD
+    @defer_row_refresh
     @profiled('refresh.transformer_2wind')
     @batched_grid_update('myGrid2Wind', 'grid2wind', 'parent.gridFile')
     def Update2WindPage(self,event,flagChange):

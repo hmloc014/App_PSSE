@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*- 
 from Tool_V3 import FrameController
+from row_edits import defer_row_refresh
 import time
 import glob, os, sys
 import pssepath
@@ -298,6 +299,7 @@ class CustomGridLoad(FrameController):
             f.close()
 
     # cập nhật trang thông tin tải
+    @defer_row_refresh
     @profiled('refresh.load')
     @batched_grid_update('myGridLoad', 'parent.gridFile',
                          'parent.gridArea', 'parent.gridZone',
