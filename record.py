@@ -101,6 +101,31 @@ def _parse_psspy_call(line):
     return match.group(1), integers, strings
 
 
+def _keep_final_solution(lines):
+    """Keep one final solve group at the end, without stale solve notes."""
+    kept_indexes = _last_solution_group(lines)
+    result = []
+    solution = []
+    fnsl_kept = False
+    for index, line in enumerate(lines):
+        if line.strip() == b'# Solve power flow':
+            continue
+        if _contains_command(line, _SOLUTION_COMMANDS):
+            if index not in kept_indexes or (b'psspy.fnsl(' in line and fnsl_kept):
+                continue
+            if b'psspy.fnsl(' in line:
+                fnsl_kept = True
+            solution.append(line)
+        else:
+            result.append(line)
+    if solution:
+        while result and not result[-1].strip():
+            result.pop()
+        if result and not result[-1].endswith(b'\n'):
+            result[-1] += b'\r\n' if solution[0].endswith(b'\r\n') else b'\n'
+    return result + solution
+
+
 def _output_bytes(value):
     """Convert a PSSE label to safe UTF-8 bytes for a Python comment."""
     if isinstance(value, text_type):
@@ -303,10 +328,17 @@ def _add_step_notes(lines, psspy_module):
             if three_winding_key is not None:
                 should_add_note = not active_three_winding_noted
                 active_three_winding_noted = True
-            if (should_add_note and
-                    (not annotated_lines or annotated_lines[-1] != note_line)):
+            if should_add_note:
+                if annotated_lines and annotated_lines[-1] == note_line:
+                    annotated_lines.pop()
+                if annotated_lines and annotated_lines[-1].strip():
+                    annotated_lines.append(line_ending)
                 annotated_lines.append(note_line)
         annotated_lines.append(line)
+    if annotated_lines and annotated_lines[-1].strip():
+        if not annotated_lines[-1].endswith(b'\n'):
+            annotated_lines[-1] += line_ending
+        annotated_lines.append(line_ending)
     return annotated_lines
 
 
@@ -321,20 +353,10 @@ def clean_recorded_macro(output_path, psspy_module=None):
     with open(output_path, 'rb') as recording_file:
         lines = recording_file.readlines()
 
-    kept_solution_indexes = _last_solution_group(lines)
-    cleaned_lines = []
-    fnsl_kept = False
-    for index, line in enumerate(lines):
-        if _contains_command(line, _ALWAYS_REMOVED_COMMANDS):
-            continue
-        if (_contains_command(line, _SOLUTION_COMMANDS) and
-                index not in kept_solution_indexes):
-            continue
-        if b'psspy.fnsl(' in line:
-            if fnsl_kept:
-                continue
-            fnsl_kept = True
-        cleaned_lines.append(line)
+    cleaned_lines = _keep_final_solution([
+        line for line in lines
+        if not _contains_command(line, _ALWAYS_REMOVED_COMMANDS)
+    ])
 
     removed_line_count = len(lines) - len(cleaned_lines)
     cleaned_lines = _add_step_notes(cleaned_lines, psspy_module)
@@ -531,11 +553,14 @@ class PsseCommandRecorder(object):
                                 previous.startswith((b'# File:', b'# -*-', b'#!'))):
                             break
                         body_start -= 1
+                    if not existing.endswith((b'\n', b'\r')):
+                        existing += b'\n'
+                    combined = existing.splitlines(True) + lines[body_start:]
+                    combined = _add_step_notes(
+                        _keep_final_solution(combined), self._psspy
+                    )
                     with open(recording_path, 'wb') as recording_file:
-                        recording_file.write(existing)
-                        if not existing.endswith((b'\n', b'\r')):
-                            recording_file.write(b'\n')
-                        recording_file.writelines(lines[body_start:])
+                        recording_file.writelines(combined)
             _replace_recording(recording_path, output_path)
         except (IOError, OSError) as error:
             raise RecorderError(
