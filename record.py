@@ -397,19 +397,22 @@ def prompt_automation_path(parent, default_directory, default_name=u'auto1.py'):
 
     proposed_name = default_name
     while True:
-        dialog = wx.TextEntryDialog(
+        dialog = wx.FileDialog(
             parent,
-            u"Enter the automation file name (for example: auto1.py)",
-            u"Start PSSE command recording",
-            defaultValue=proposed_name,
+            message=u"Save PSSE command recording",
+            defaultDir=default_directory,
+            defaultFile=proposed_name,
+            wildcard=u"Python scripts (*.py)|*.py",
+            style=wx.FD_SAVE,
         )
         result = dialog.ShowModal()
-        entered_name = dialog.GetValue()
+        selected_path = dialog.GetPath()
         dialog.Destroy()
 
         if result != wx.ID_OK:
             return None
 
+        default_directory, entered_name = os.path.split(selected_path)
         try:
             automation_name = _normalise_automation_name(entered_name)
         except RecorderError as error:
