@@ -2479,11 +2479,17 @@ class CustomMyframe1(MyFrame1):
             for path in paths:
                 self.pendingRefreshTargets.setdefault(path, set()).add(target)
 
-    # Solve each affected case once, leaving the active case loaded last.
+    # Complete the edited grid's original refresh once for the finished row.
     def Finish_Row_Edits(self):
         if PATH == '':
             wx.MessageBox("Please open an existing case first!")
             return False
+        grid = self.row_edits.dirty[0]
+        if (self.row_edits.refreshes and
+                grid not in (self.gridSearch, self.gridDyn)):
+            for refresh in self.row_edits.refreshes.values():
+                refresh()
+            return True
         paths = ([path for path in PATHFILE if path != PATH] + [PATH]
                  if self.flagSynch == 1 else [PATH])
         self.Calculation_Link.Path = PATH
@@ -2492,14 +2498,10 @@ class CustomMyframe1(MyFrame1):
         for path in paths:
             if not self.Calculation_Link.Power_Flow_Once_Cal_Fcn(event, path):
                 return False
-            self.UpdatedData(event, PATHFILE.index(path), path, False)
-        self.onUpdateFcn(event)
-        previous_on_update = self.onUpdate
-        self.onUpdate = 1
-        try:
-            self.busNumberEnter_Fcn(event)
-        finally:
-            self.onUpdate = previous_on_update
+            if grid is self.gridSearch:
+                self.gridSearchLink.onUpdateBus(event, PATHFILE.index(path), path)
+            else:
+                self.UpdatedData(event, PATHFILE.index(path), path, False, set())
         return True
 
     # Run one power-flow sequence, then refresh changed grids in deferred mode.

@@ -200,6 +200,7 @@ frame.row_edits.discard_active_cell()
 pump()
 assert frame.grid.values[0] == ['A', '10', '2']
 assert frame.saved == [('A', 1, '10')] and not frame.actions
+assert not frame.row_edits.refreshes
 
 # A Power Flow button commits the only active edit and solves exactly once.
 frame = Frame()
@@ -248,6 +249,19 @@ frame.grid.edit('10')
 frame.grid.navigate(1, 1)
 assert frame.grid.row == 0 and frame.grid.values[0][0] == 'B'
 assert frame.actions == ['power-flow']
+
+# Normal navigation must not scan thousands of unchanged grid rows.
+frame = Frame()
+frame.grid.values += [['extra-' + str(i), '1', '2'] for i in range(11000)]
+reads = []
+get_value = frame.grid.GetCellValue
+def counted_value(row, col):
+    reads.append((row, col))
+    return get_value(row, col)
+frame.grid.GetCellValue = counted_value
+frame.grid.edit('10')
+frame.grid.navigate(1, 1)
+assert len(reads) < 30, len(reads)
 
 # An unchanged edit and rejected edit do not calculate.
 frame = Frame()
@@ -317,24 +331,82 @@ namespace = {'PATH': 'active', 'PATHFILE': ['active', 'other'],
 exec(compile(module, '<Finish_Row_Edits>', 'exec'), namespace)
 class Dashboard(object):
     flagSynch = 1
+    flagUpdate = 1
+    flagPaste = 0
     PathFile = ['active', 'other']
-    onUpdate = 0
-    calls = []
+    def __init__(self):
+        self.calls = []
+        self.gridSearch, self.gridDyn = object(), object()
+        self.Calculation_Link = self.gridSearchLink = self
+        self.row_edits = RowEdits(
+            self, lambda: namespace['Finish_Row_Edits'](self))
+        self.row_edits.dirty = (self.gridDyn, 0)
     def Power_Flow_Once_Cal_Fcn(self, event, path):
         self.calls.append(('solve', path))
         return True
-    def UpdatedData(self, event, index, path, run_power_flow):
+    def UpdatedData(self, event, index, path, run_power_flow, refresh_targets=None):
         assert not run_power_flow
-        self.calls.append(('refresh', path))
-    def onUpdateFcn(self, event):
-        event.Skip()
+        assert refresh_targets == set(), 'Row completion must not refresh everything'
+        self.calls.append(('summary', path))
+    def onUpdateBus(self, event, index, path):
+        self.calls.append(('bus', path))
     def busNumberEnter_Fcn(self, event):
-        assert self.onUpdate == 1
-        event.Skip()
+        self.calls.append(('connections', event.GetCol()))
 dashboard = Dashboard()
-dashboard.Calculation_Link = dashboard
 assert namespace['Finish_Row_Edits'](dashboard)
-assert dashboard.calls == [('solve', 'other'), ('refresh', 'other'),
-                           ('solve', 'active'), ('refresh', 'active')]
-assert dashboard.onUpdate == 0
+assert dashboard.calls == [('solve', 'other'), ('summary', 'other'),
+                           ('solve', 'active'), ('summary', 'active')]
+dashboard = Dashboard()
+dashboard.row_edits.dirty = (dashboard.gridSearch, 0)
+assert namespace['Finish_Row_Edits'](dashboard)
+assert dashboard.calls == [('solve', 'other'), ('bus', 'other'),
+                           ('solve', 'active'), ('bus', 'active')]
+
+# Replay the real connected-element refresh once, not the dashboard refresh.
+with open(os.path.join(root, 'ConnectDataBase.py'), 'rb') as source:
+    tree = ast.parse(source.read())
+refresh = next(node for node in ast.walk(tree)
+               if isinstance(node, ast.FunctionDef) and node.name == 'UpdatedBranchData')
+refresh.decorator_list = []
+module.body = [refresh]
+connected_namespace = {}
+exec(compile(module, '<UpdatedBranchData>', 'exec'), connected_namespace)
+class Connections(object):
+    PathFile = ['active', 'other']
+    UpdatedBranchData = defer_row_refresh(connected_namespace['UpdatedBranchData'])
+    def __init__(self, parent):
+        self.parent = parent
+    def onUpdateBranch(self, event, index, path):
+        self.parent.calls.append(('solve-and-file-summary', path))
+dashboard = Dashboard()
+connections = Connections(dashboard)
+dashboard.row_edits.dirty = (object(), 0)
+dashboard.row_edits.applying = True
+connections.UpdatedBranchData(Event(None, 0, 1))
+connections.UpdatedBranchData(Event(None, 0, 5))
+dashboard.row_edits.applying = False
+assert not dashboard.calls and len(dashboard.row_edits.refreshes) == 1
+assert dashboard.row_edits.flush()
+assert dashboard.calls == [('solve-and-file-summary', 'active'),
+                           ('solve-and-file-summary', 'other'), ('connections', 5)]
+assert not dashboard.row_edits.refreshes and dashboard.row_edits.dirty is None
+
+# Repeated edits preserve one original refresh for each synchronized case.
+class ScopedRefresh(object):
+    def __init__(self, parent):
+        self.parent = parent
+    @defer_row_refresh
+    def refresh(self, event, index, path):
+        self.parent.calls.append((path, event.GetCol()))
+dashboard = Dashboard()
+scoped = ScopedRefresh(dashboard)
+dashboard.row_edits.dirty = (object(), 0)
+dashboard.row_edits.applying = True
+for col in (1, 5):
+    for index, path in enumerate(dashboard.PathFile):
+        scoped.refresh(Event(None, 0, col), index, path)
+dashboard.row_edits.applying = False
+assert len(dashboard.row_edits.refreshes) == 2 and not dashboard.calls
+assert dashboard.row_edits.flush()
+assert dashboard.calls == [('active', 5), ('other', 5)]
 print('Row editing checks passed (no PSSE case opened or changed).')

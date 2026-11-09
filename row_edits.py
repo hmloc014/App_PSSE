@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Row-scoped automatic calculation for the Python 2.7/wx dashboard."""
 import functools
+from collections import OrderedDict
 
 import wx
 import wx.grid
@@ -12,6 +13,9 @@ def defer_row_refresh(function):
         edits = getattr(controller.parent, 'row_edits', None)
         if edits is None or not edits.applying:
             return function(controller, *args, **kwargs)
+        # Replace repeated cell refreshes, retaining each synchronized case.
+        edits.refreshes[(controller, function, args[1:])] = (
+            lambda: function(controller, *args, **kwargs))
     return refresh
 
 
@@ -40,6 +44,7 @@ class RowEdits(object):
         self.editing = self.pending = self.dirty = None
         self.applying = self.busy = self.allow_commit = self.closing = False
         self.handlers = []
+        self.refreshes = OrderedDict()
 
     def enabled(self):
         return self.frame.flagUpdate == 1 and not self.closing
@@ -195,6 +200,7 @@ class RowEdits(object):
             if not self.finish():
                 return False
             self.dirty = None
+            self.refreshes.clear()
             return True
         finally:
             self.busy = False
@@ -246,10 +252,10 @@ class RowEdits(object):
                     wx.CallAfter(self.focus)
                     return
                 # An ID/number edit can reorder the refreshed grid.
-                matches = [i for i in range(grid.GetNumberRows())
-                           if self.row_identity(grid, i) == target]
                 if (row >= grid.GetNumberRows() or
                         self.row_identity(grid, row) != target):
+                    matches = [i for i in range(grid.GetNumberRows())
+                               if self.row_identity(grid, i) == target]
                     event.Veto()
                     if len(matches) == 1:
                         wx.CallAfter(grid.SetGridCursor, matches[0], col)
@@ -310,6 +316,7 @@ class RowEdits(object):
             finally:
                 editor.DecRef()
         self.editing = self.dirty = None
+        self.refreshes.clear()
         # Pop our handlers before wx destroys their windows.
         for window, handler in reversed(self.handlers):
             window.RemoveEventHandler(handler)
