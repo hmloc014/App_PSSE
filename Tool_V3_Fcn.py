@@ -169,6 +169,24 @@ class CustomMyframe1(MyFrame1):
             self.row_edits.register(grid, suffix, link, key, identity)
         self.row_edits.install()
         
+    def m_splitter41OnIdle(self, event):
+        self.m_splitter41.Unbind(wx.EVT_IDLE)
+        wx.CallAfter(self._set_startup_grid_rows, self.m_splitter41, self.gridBusInfo, 10)
+
+    def m_splitter2OnIdle(self, event):
+        self.m_splitter2.Unbind(wx.EVT_IDLE)
+        wx.CallAfter(self._set_startup_grid_rows, self.m_splitter2, self.gridSearch, 5)
+
+    def _set_startup_grid_rows(self, splitter, grid, rows):
+        height = sum(grid.GetRowSize(row) for row in range(rows))
+        chrome = grid.GetSize().GetHeight() - grid.GetGridWindow().GetClientSize().GetHeight()
+        pane = splitter.GetWindow1()
+        splitter.SetSashPosition(pane.GetPosition().y + chrome + height)
+        pane.Layout()
+        # Scrollbars can change during the first layout; calibrate the viewport.
+        visible = grid.GetGridWindow().GetClientSize().GetHeight()
+        splitter.SetSashPosition(splitter.GetSashPosition() + height - visible)
+
     def Close_PSSE( self, event ):
         wx.MessageBox("Close Window!")
 
