@@ -431,32 +431,49 @@ def prompt_automation_path(parent, default_directory, default_name=u'auto1.py'):
         if not os.path.exists(output_path):
             return output_path, False
 
-        confirm = wx.MessageDialog(
+        confirm = wx.SingleChoiceDialog(
             parent,
             u"The file already exists:\n%s\n\nAppend to it or overwrite it?" % output_path,
             u"Existing recording file",
-            wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION,
+            [u"Append", u"Overwrite"],
         )
-        confirm.SetYesNoCancelLabels(u"Append", u"Overwrite", u"Cancel")
+        confirm.SetSelection(0)
         result = confirm.ShowModal()
+        selection = confirm.GetSelection()
         confirm.Destroy()
-        if result not in (wx.ID_YES, wx.ID_NO):
+        if result != wx.ID_OK or selection not in (0, 1):
             return None
-        return output_path, result == wx.ID_YES
+        return output_path, selection == 0
 
 
 def _replace_recording(source, destination):
-    """Publish in one operation, including on the supported Python 2 Windows runtime."""
+    """Publish a recording without loading ctypes on Python 2 Windows."""
     if hasattr(os, 'replace'):
         os.replace(source, destination)
-    elif os.name == 'nt':
-        import ctypes
-        from ctypes import wintypes
-        move_file = ctypes.WinDLL('kernel32', use_last_error=True).MoveFileExW
-        move_file.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD)
-        move_file.restype = wintypes.BOOL
-        if not move_file(text_type(source), text_type(destination), 1):
-            raise ctypes.WinError(ctypes.get_last_error())
+    elif os.name == 'nt' and os.path.exists(destination):
+        # shortcut: Python 2 needs two renames; newer runtimes use os.replace.
+        descriptor, backup = tempfile.mkstemp(
+            prefix='psse_previous_', suffix='.bak',
+            dir=os.path.dirname(os.path.abspath(destination)),
+        )
+        os.close(descriptor)
+        os.remove(backup)
+        os.rename(destination, backup)
+        try:
+            os.rename(source, destination)
+        except OSError:
+            try:
+                os.rename(backup, destination)
+            except OSError as error:
+                raise OSError(
+                    "Could not restore the previous file from %s to %s: %s"
+                    % (backup, destination, error)
+                )
+            raise
+        try:
+            os.remove(backup)
+        except OSError:
+            pass  # The new file is saved; retain the backup if it is locked.
     else:
         os.rename(source, destination)
 
@@ -568,7 +585,7 @@ class PsseCommandRecorder(object):
         except (IOError, OSError) as error:
             raise RecorderError(
                 "PSSE recording stopped, but the automation file could not "
-                "be saved: %s. The selected file is unchanged; recording is at %s."
+                "be saved: %s. Recording is at %s."
                 % (error, recording_path)
             )
         return output_path
